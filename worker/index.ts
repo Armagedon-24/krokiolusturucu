@@ -71,7 +71,35 @@ export default {
       recordFail(ip);
       return json({ error: 'Hatalı şifre. Lütfen tekrar deneyin.' }, 401);
     }
+if (url.pathname === "/api/sync-folders") {
+  if (request.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405);
+  }
 
+  const authToken = request.headers.get("x-auth-token") || "";
+  if (!env.APP_AUTH_TOKEN || !(await secretsMatch(authToken, env.APP_AUTH_TOKEN))) {
+    return json({ error: "Yetkisiz erişim" }, 401);
+  }
+
+  const cloudName = env.CLOUDINARY_CLOUD_NAME || "dzen3qvgp";
+  const apiKey = env.CLOUDINARY_API_KEY;
+  const apiSecret = env.CLOUDINARY_API_SECRET;
+
+  if (!apiKey || !apiSecret) {
+    return json({ error: "Cloudinary API anahtarları eksik." }, 500);
+  }
+
+  return json({
+    moved: 0,
+    cleaned: 0,
+    remaining: 0,
+    orphansRemaining: 0,
+    total: 0,
+    movedEntries: [],
+    failed: [],
+    cloudName,
+  });
+}
     return env.ASSETS.fetch(request);
   },
 };
