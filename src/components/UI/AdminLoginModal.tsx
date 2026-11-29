@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, KeyRound, Loader2 } from 'lucide-react';
 import { withBase } from '../../utils/assetMigration';
 
@@ -10,38 +10,50 @@ interface AdminLoginModalProps {
 
 export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClose, onLogin }) => {
   const [password, setPassword] = useState('');
-  const [error, setError] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isValidating, setIsValidating] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isValidating) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, isValidating, onClose]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!password) return;
+    const cleanPassword = password.trim();
+    if (!cleanPassword || isValidating) return;
 
     setIsValidating(true);
-    setError(false);
+    setErrorMsg(null);
 
     try {
       const response = await fetch('/api/verify-auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password })
+        body: JSON.stringify({ password: cleanPassword }),
       });
 
-      if (response.ok) {
-        onLogin(password);
+      const data = await response.json().catch(() => null);
+
+      if (response.ok && (data?.ok === true || data?.success === true || data === null)) {
+        onLogin(cleanPassword);
         setPassword('');
-        setError(false);
+        setErrorMsg(null);
         onClose();
       } else {
-        setError(true);
-        setTimeout(() => setError(false), 2000);
+        setErrorMsg(data?.error || `GİRİŞ BAŞARISIZ (KOD: ${response.status})`);
       }
     } catch (err) {
       console.error('Giriş hatası:', err);
-      setError(true);
-      setTimeout(() => setError(false), 2000);
+      setErrorMsg('SUNUCUYA ULAŞILAMADI!');
     } finally {
       setIsValidating(false);
     }
@@ -52,13 +64,15 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClos
       <div className="w-full max-w-sm bg-[#1a1a1a] border border-[#333] rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-200">
         <div className="flex items-center justify-between p-4 border-b border-[#2a2a2a] bg-[#242424]">
           <div className="flex items-center gap-2">
-            <div className="w-20 h-20 flex items-center justify-center">
+            <div className="w-9 h-9 flex items-center justify-center shrink-0">
               <img src={withBase('/logo.webp')} className="w-full h-full object-contain" alt="Logo" />
             </div>
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">ADMİN GİRİŞİ</h2>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={onClose}
+            aria-label="Kapat"
             className="text-gray-500 hover:text-white transition-colors"
           >
             <X size={20} />
@@ -79,12 +93,12 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClos
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className={`w-full bg-[#111] border ${error ? 'border-red-500' : 'border-[#333]'} rounded-lg py-3 pl-10 pr-4 text-white text-sm outline-none focus:border-[#F5C518] transition-all disabled:opacity-50`}
+                className={`w-full bg-[#111] border ${errorMsg ? 'border-red-500' : 'border-[#333]'} rounded-lg py-3 pl-10 pr-4 text-white text-sm outline-none focus:border-[#F5C518] transition-all disabled:opacity-50`}
               />
             </div>
-            {error && (
+            {errorMsg && (
               <p className="text-red-500 text-[10px] font-bold mt-1 text-center animate-bounce">
-                HATALI ŞİFRE! TEKRAR DENEYİN.
+                {errorMsg}
               </p>
             )}
           </div>
@@ -104,7 +118,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({ isOpen, onClos
             )}
           </button>
         </form>
-        
+
         <div className="p-3 bg-[#111] border-t border-[#2a2a2a] text-center">
           <p className="text-[9px] text-gray-600 font-medium">
             Kroki Oluşturucu V2 - Güvenli Erişim
